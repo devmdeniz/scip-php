@@ -13,6 +13,7 @@ use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Name;
 use PhpParser\Node\Param;
+use PhpParser\Node\PropertyHook;
 use PhpParser\Node\PropertyItem;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassLike;
@@ -122,7 +123,7 @@ final readonly class SymbolNamer
     }
 
     /** @return ?non-empty-string */
-    public function name(Const_|ClassLike|EnumCase|FunctionLike|Name|Param|PropertyItem $n): ?string
+    public function name(Const_|ClassLike|EnumCase|FunctionLike|Name|Param|PropertyHook|PropertyItem $n): ?string
     {
         if ($n instanceof ArrowFunction || $n instanceof Closure) {
             $ns = $this->namespaceName($n);
@@ -236,6 +237,20 @@ final readonly class SymbolNamer
             return $this->desc("{$ns}{$class}", "#\${$n->name}.");
         }
 
+        if ($n instanceof PropertyHook) {
+            $propItem = $this->propertyItem($n);
+            if ($propItem === null) {
+                return null;
+            }
+            $ns = $this->namespaceName($n);
+            $class = $this->classLikeName($n);
+            if ($class === null) {
+                return null;
+            }
+            $hookName = $n->name->toString();
+            return $this->desc("{$ns}{$class}", "#{$propItem->name}#{$hookName}().");
+        }
+
         throw new LogicException('Unexpected node type: ' . $n::class . '.');
     }
 
@@ -278,6 +293,19 @@ final readonly class SymbolNamer
                 return null;
             }
             if ($n instanceof ClassLike) {
+                return $n;
+            }
+        }
+    }
+
+    private function propertyItem(Node $n): ?PropertyItem
+    {
+        while (true) {
+            $n = $n->getAttribute('parent');
+            if (!$n instanceof Node) {
+                return null;
+            }
+            if ($n instanceof PropertyItem) {
                 return $n;
             }
         }
